@@ -789,6 +789,22 @@ Adding a credential source:
 
 Claude credential failures without a usable access token preserve the precise `credentials_missing` or `credentials_invalid` error. A usage response with HTTP 401 reports `Claude sign-in required` only when it definitively establishes account authentication failure; the [Claude provider notes](#provider-notes) own the withheld-Keychain exception and cache effects. HTTP 403 is not sufficient authentication evidence because network policy and WAF denials use it too; it stays unavailable or stale rather than claiming sign-out.
 
+### Declared reset
+
+When the usable reset of a window comes earlier than the provider states (for example a refresh token lands first), declare it. quota-axi then treats that window as resetting at the declared time everywhere it derives a reset: `resetsAt`, pace, effective runway, and the per-scope `selection` signal.
+
+```sh
+quota-axi declare set --provider claude --window weekly --resets-at 2026-12-12T09:00:00Z --reason "refresh token lands first" [--account <key>] [--expires <iso>]
+quota-axi declare list
+quota-axi declare clear --provider claude [--account <key>] [--window <id>]
+```
+
+- Overrides live in `declaredResets` in the user config file (`~/.config/quota-axi/config.json`). Only the provider, account, window, time, reason, and expiry are stored; no credential is read, stored, or printed, and nothing is fetched.
+- `--account` and `--window` are optional; an unset one matches every account or window. The most specific match wins. A window the provider has not started (no `resetsAt`) is never given a reset.
+- An override past its `--expires` time is ignored and the provider-stated time is used; `declare list` shows it as `expired`.
+- A declared window is never silent. In `--json`, `windows[]` carries `resetBasis: "declared"` and `declaredReset` (the provider's own `statedResetsAt`, `reason`, `expiresAt`); a window without `resetBasis` is provider-stated. In TOON, once any declaration is in play each `quota[]` row gains a `resetBasis` column (`declared` or `provider-stated`) and an `attention[]` row of kind `declared_reset` states the reason and both times.
+- The cache keeps only the provider-stated reading.
+
 ### Quota windows
 
 | Field set | Fields                                                                                                     |

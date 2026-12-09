@@ -22,6 +22,7 @@ import {
 } from "./lib/claude-profile.js";
 import { takeFetchTurn } from "./lib/fetch-lock.js";
 import { withInputTrace } from "./lib/input-trace.js";
+import { applyDeclaredResets, readDeclaredResets } from "./declared-reset.js";
 import { withQuotaSemantics } from "./interpretation.js";
 import { createModelsResponse, MODEL_CATALOG_PROVIDER_IDS } from "./models.js";
 import { providerPresence } from "./lib/source-attempts.js";
@@ -536,15 +537,28 @@ export async function fetchQuota(
   // stamp taken before the request would read an unopened window as
   // `future_cycle_start` by the request latency.
   const generatedAt = nowIso();
-  const results = merged.map((provider) =>
+  const stated = merged.map((provider) =>
     withQuotaSemantics(provider, generatedAt),
   );
+  // Declared resets replace a window's reset before runway and selection are
+  // derived. The cache keeps only what the provider stated.
+  const declaredResets = readDeclaredResets();
+  const nowMs = Date.parse(generatedAt);
+  const results =
+    declaredResets.length === 0
+      ? stated
+      : merged.map((provider) =>
+          withQuotaSemantics(
+            applyDeclaredResets(provider, declaredResets, nowMs),
+            generatedAt,
+          ),
+        );
   if (writesCache) {
     writeCachedProvidersBestEffort(
       // A lane a declared source stood in for stays in the write, so the
       // provider's reuse stamp is withheld instead of covering a partial
       // report; the cache itself never stores it.
-      results.filter(
+      stated.filter(
         (provider) =>
           !cached.has(provider.provider) &&
           (!provider.state.importedFrom || provider.state.sharedFrom),
