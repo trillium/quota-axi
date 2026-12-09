@@ -5,20 +5,22 @@ import {
   quotaCommand,
   type QuotaContext,
 } from "./commands.js";
+import { declareCommand } from "./declare-command.js";
 import { PROVIDER_IDS } from "./types.js";
 import { VERSION } from "./version.js";
 
 export const DESCRIPTION =
   "Report local agent-provider quota windows and model quota evidence.";
 
-export const TOP_HELP = `usage: quota-axi [quota|auth|models] [flags]
-commands[3]:
-  (none)=quota, auth, models
+export const TOP_HELP = `usage: quota-axi [quota|auth|models|declare] [flags]
+commands[4]:
+  (none)=quota, auth, models, declare
 output:
   Default TOON reports local quota evidence. Providers that are not set up are omitted and counted in one help line; --full and an explicit --provider list them. --json keeps every provider and sets notSetUp true on the absent ones. models is a deterministic data join; --sort runway is explicit opt-in ordering. --tui renders a live human terminal report instead (r refreshes, q quits); providers that are not set up fold into one line that a or --all expands.
   Repeated --provider flags accumulate in first-seen order: --provider zai --provider codex equals --provider zai,codex.
   --tui palette: --theme light|dark|system, else QUOTA_AXI_THEME, else dark. system follows OS appearance on each refresh; unavailable or unknown settings fall back to dark.
 notes:
+  declare set|clear|list manages declared resets: --provider <id> [--account <key>] [--window <id>] --resets-at <iso> --reason <text> [--expires <iso>]. A declared window is labelled declared and shows its reason; an expired one is ignored.
   Every quota read, including each --tui refresh, may delegate an expired session's renewal to the vendor CLI that owns it. --no-credential-refresh disables delegated credential refresh; auth is always read-only.
   {"tui":{"show":"used"}} in ~/.config/quota-axi/config.json (or $XDG_CONFIG_HOME/quota-axi/config.json) makes --tui draw what each window has used instead of what is left, and {"tui":{"accountLabels":{"~/.claude-work":"work","claude-swap:<digest>":"team"}}} titles the lane with that config directory or account key claude · work or claude · team on its --tui card; neither changes TOON or JSON.
   Every read asks the vendor unless --max-age <duration> or QUOTA_AXI_MAX_AGE (the flag wins) opts into reuse: a provider's last successful reading is then served while younger than that bound and the credential selection and local credential files are unchanged, and processes starting together make one vendor read. --full ignores QUOTA_AXI_MAX_AGE, and --tui r always reads the vendor. A reused reading stays fresh and carries reused true plus its original refreshedAt. QUOTA_AXI_SNAPSHOT=<cache-format file> answers every provider from that file instead, for tests and fixtures.
@@ -69,13 +71,17 @@ export async function main(options: MainOptions = {}): Promise<void> {
       quota: quotaCommand,
       auth: authCommand,
       models: modelsCommand,
+      declare: declareCommand,
     },
     // `quota` is the implicit default command, so the bare-invocation home view
     // is never reached (see normalizeArgv); wiring it keeps the SDK contract.
     home: quotaCommand,
     resolveContext: () => ({ binPath }),
     getCommandHelp: (command) =>
-      command === "quota" || command === "auth" || command === "models"
+      command === "quota" ||
+      command === "auth" ||
+      command === "models" ||
+      command === "declare"
         ? TOP_HELP
         : undefined,
   });
@@ -114,6 +120,7 @@ export function normalizeArgv(raw: string[]): string[] {
     first === "quota" ||
     first === "auth" ||
     first === "models" ||
+    first === "declare" ||
     first === "update"
   ) {
     return raw;
@@ -158,6 +165,7 @@ function findCommand(raw: string[]): number {
       arg === "quota" ||
       arg === "auth" ||
       arg === "models" ||
+      arg === "declare" ||
       arg === "update"
     ) {
       return index;

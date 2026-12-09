@@ -43,6 +43,8 @@ type QuotaRow = {
   confidence: string;
   limitedBy: string;
   resetsAt: string;
+  /** `declared` when the captain's declared reset replaced the provider's time. */
+  resetBasis?: "declared" | "provider-stated" | typeof UNKNOWN;
 };
 
 /**
@@ -184,8 +186,14 @@ function quotaBlocks(response: QuotaAxiResponse): ProviderBlocks {
     );
     blocks.attention.push(...shareRows(provider));
     blocks.attention.push(...notStartedRows(provider));
+    blocks.attention.push(...declaredResetRows(provider));
     blocks.attention.push(...jobRows(provider));
     blocks.attention.push(...scopeAttention);
+  }
+  // The column appears only once a declared reset is in play, so a report
+  // without one is unchanged; with one, every row says where its reset is from.
+  if (!blocks.quota.some((row) => row.resetBasis === "declared")) {
+    for (const row of blocks.quota) delete row.resetBasis;
   }
   return blocks;
 }
@@ -204,6 +212,7 @@ function quotaRow(
     confidence: scope.runway?.projectionConfidence ?? UNKNOWN,
     limitedBy: joinIds(scope.limitingWindowIds) ?? UNKNOWN,
     resetsAt: bindingReset(provider.windows, scope),
+    resetBasis: bindingResetBasis(provider.windows, scope),
   };
 }
 
@@ -519,6 +528,46 @@ function bindingReset(
     if (reset) return reset;
   }
   return UNKNOWN;
+}
+
+function bindingResetBasis(
+  windows: QuotaWindow[],
+  scope: EffectiveAvailability,
+): QuotaRow["resetBasis"] {
+  for (const id of scope.limitingWindowIds ?? []) {
+    const window = windows.find((candidate) => candidate.id === id);
+    if (window?.started === false) continue;
+    if (window?.resetsAt ?? window?.resetText) {
+      return window?.resetBasis ?? "provider-stated";
+    }
+  }
+  return UNKNOWN;
+}
+
+/** Every declared window states its reason and the provider's own time. */
+function declaredResetRows(provider: ProviderQuota): AttentionRow[] {
+  const scopes = provider.quotaSemantics?.effectiveAvailability ?? [];
+  return provider.windows
+    .filter((window) => window.declaredReset)
+    .map((window) => {
+      const declared = window.declaredReset as NonNullable<
+        QuotaWindow["declaredReset"]
+      >;
+      return {
+        ...providerColumns(provider),
+        scope:
+          scopes.find((scope) => scope.boundedBy.includes(window.id))?.scope ??
+          "all",
+        kind: "declared_reset",
+        detail: [
+          `${window.id} declared ${window.resetsAt}`,
+          `provider-stated ${declared.statedResetsAt ?? UNKNOWN}`,
+          declared.reason,
+          ...(declared.expiresAt ? [`until ${declared.expiresAt}`] : []),
+        ].join(DETAIL_SEPARATOR),
+        remedy: "quota-axi declare list",
+      };
+    });
 }
 
 function joinIds(ids: string[] | undefined): string | undefined {

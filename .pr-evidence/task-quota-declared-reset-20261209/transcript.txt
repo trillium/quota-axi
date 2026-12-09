@@ -1,0 +1,26 @@
+$ quota-axi declare set --provider claude --window weekly --resets-at 2026-12-12T09:00:00Z --reason "refresh token lands first" --expires 2026-12-13T00:00:00Z
+declared[1]{provider,account,window,resetsAt,reason,expiresAt,status}:
+  claude,all,weekly,"2026-12-12T09:00:00.000Z",refresh token lands first,"2026-12-13T00:00:00.000Z",active
+
+$ quota-axi declare list
+declared[1]{provider,account,window,resetsAt,reason,expiresAt,status}:
+  claude,all,weekly,"2026-12-12T09:00:00.000Z",refresh token lands first,"2026-12-13T00:00:00.000Z",active
+
+$ cat config.json (no credential fields)
+{
+  "declaredResets": [
+    {
+      "provider": "claude",
+      "window": "weekly",
+      "resetsAt": "2026-12-12T09:00:00.000Z",
+      "reason": "refresh token lands first",
+      "expiresAt": "2026-12-13T00:00:00.000Z"
+    }
+  ]
+}
+
+$ quota-axi declare clear --provider claude
+removed: 1
+
+$ quota-axi declare list
+declared[0]:

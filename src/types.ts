@@ -225,6 +225,18 @@ export type QuotaWindow = {
   shareOf?: string;
   startsAt?: string;
   resetsAt?: string;
+  /**
+   * Where `resetsAt` came from. `declared` means a captain-declared reset
+   * replaced the provider's time (see `declaredReset`). Present only on a
+   * declared window; every other `resetsAt` is the provider's own.
+   */
+  resetBasis?: "declared";
+  /** The declared reset's reason, expiry, and the provider's own time. */
+  declaredReset?: {
+    statedResetsAt?: string;
+    reason: string;
+    expiresAt?: string;
+  };
   resetText?: string;
   /**
    * `false` when the provider reports a rolling window that is full and has no
